@@ -1,0 +1,102 @@
+name: CuePorch macOS package signing
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Signing-only CuePorch source tag to build and sign (for example v0.3.0-macos-rc.2)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: cueporch-macos-signing
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 160
+    steps:
+      - name: Validate dispatch input
+        env:
+          SOURCE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "$SOURCE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-macos-rc\.[0-9]+$ ]]; then
+            echo "Refusing a tag input that is not a CuePorch macOS release candidate" >&2
+            exit 1
+          fi
+          printf 'SOURCE_TAG=%s\n' "$SOURCE_TAG" >> "$GITHUB_ENV"
+      - name: Checkout signing repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Checkout CuePorch source tag
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: forkcommons/CuePorch
+          ref: refs/tags/${{ inputs.tag }}
+          path: source
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Lock the source checkout to the expected commit
+        env:
+          SOURCE_TAG: ${{ inputs.tag }}
+          EXPECTED_COMMIT: 76dd1576ccb2a4eb427b766720e5c6d120c7ef13
+          EXPECTED_TREE: 4f9a4e2da3b47762c96be1c1e7a3ada70f1f8384
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$EXPECTED_COMMIT"
+          git -C source fetch --depth=1 origin "+refs/tags/$SOURCE_TAG:refs/tags/$SOURCE_TAG"
+          test "$(git -C source rev-parse "refs/tags/$SOURCE_TAG^{commit}")" = "$EXPECTED_COMMIT"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+          test -z "$(git -C source status --porcelain)"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the unsigned product package
+        env:
+          SOURCE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${SOURCE_TAG#v}"
+          version="${version%%-*}"
+          test "$(/usr/bin/uname -m)" = "arm64"
+          test "$version" = "$(cd source && python packaging/release_identity.py)"
+          cd source
+          python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller==6.17.0 imageio-ffmpeg==0.6.0
+          rustup show
+          node --version
+          python packaging/build.py build
+          python packaging/build.py package
+          python packaging/package_receipt.py dist
+          test -f "dist/CuePorch-$version-macOS-arm64.pkg"
+          printf 'ARTIFACT_NAME=CuePorch-%s-macOS-arm64-signed\n' "$version" >> "$GITHUB_ENV"
+      - name: Sign, notarize, and staple the package
+        env:
+          SOURCE_TAG: ${{ inputs.tag }}
+          SOURCE_DIR: source
+          SIGNED_DIR: ${{ runner.temp }}/signed
+          MACOS_CERT_APP_P12_BASE64: ${{ secrets.MACOS_CERT_APP_P12_BASE64 }}
+          MACOS_CERT_INSTALLER_P12_BASE64: ${{ secrets.MACOS_CERT_INSTALLER_P12_BASE64 }}
+          MACOS_CERT_P12_PASSWORD: ${{ secrets.MACOS_CERT_P12_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        shell: bash
+        run: bash sign-macos.sh
+      - name: Upload the signed package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: |
+            ${{ runner.temp }}/signed/*.pkg
+            ${{ runner.temp }}/signed/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 60
