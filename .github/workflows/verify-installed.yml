@@ -1,0 +1,31 @@
+name: CuePorch macOS installed verification
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: cueporch-macos-installed-verification
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the verification script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Download the exact signed artifact of run 47295647530
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: CuePorch-0.3.0-macOS-arm64-signed
+          path: ${{ runner.temp }}/artifact
+          run-id: 47295647530
+          github-token: ${{ github.token }}
+      - name: Verify bytes, stapling, install, installed identity and launch
+        env:
+          ARTIFACT_DIR: ${{ runner.temp }}/artifact
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: bash verify-installed.sh
