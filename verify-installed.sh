@@ -147,7 +147,11 @@ printf '%s\n' "$INSTALL_OUTPUT"
 PKG_INFO="$(/usr/sbin/pkgutil --pkg-info "$PKG_IDENTIFIER")" || fail "no package receipt after install"
 printf '%s\n' "$PKG_INFO"
 printf '%s' "$PKG_INFO" | grep -Fxq "version: $EXPECTED_VERSION" || fail "installed package version is not $EXPECTED_VERSION"
-printf '%s' "$PKG_INFO" | grep -Fxq "location: /" || fail "installed package location is not /"
+printf '%s' "$PKG_INFO" | grep -Fxq "volume: /" || fail "installed package volume is not /"
+# pkgutil reports the receipt install location relative to the boot volume, so a package
+# installed at the filesystem root prints an empty value rather than "/".
+PKG_LOCATION="$(printf '%s' "$PKG_INFO" | /usr/bin/awk '/^location: /{sub(/^location: /, ""); print}')"
+[ -z "$PKG_LOCATION" ] || [ "$PKG_LOCATION" = "/" ] || fail "installed package location is not the filesystem root: $PKG_LOCATION"
 
 # 6. Installed application identity.
 [ "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$APP/Contents/Info.plist")" = "$PKG_IDENTIFIER" ] || fail "installed bundle identifier mismatch"
