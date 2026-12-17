@@ -42,8 +42,8 @@ jobs:
       - name: Lock the source checkout to the expected commit
         env:
           SOURCE_TAG: ${{ inputs.tag }}
-          EXPECTED_COMMIT: 76dd1576ccb2a4eb427b766720e5c6d120c7ef13
-          EXPECTED_TREE: 4f9a4e2da3b47762c96be1c1e7a3ada70f1f8384
+          EXPECTED_COMMIT: da76eb3876c0c8f2ad3a43878fd84f8153315e8d
+          EXPECTED_TREE: 072951c3b9c34dc1ab4516f519f8202411d4c370
         shell: bash
         run: |
           set -euo pipefail
