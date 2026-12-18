@@ -11,8 +11,8 @@ fail() {
 }
 
 # The exact source identity this repository is allowed to sign. Update deliberately, per release.
-EXPECTED_COMMIT="067efbc9262e5f592084d23b7a145006a0cd64e6"
-EXPECTED_TREE="f43fa2faaa9ed5443dddea277d4af10c10f64df1"
+EXPECTED_COMMIT="daf870a8fb6ed8c303de800015cf40d3d3c8e4af"
+EXPECTED_TREE="0baa2361242aef4dce1efd016ff476319b215b18"
 PKG_IDENTIFIER="org.forkcommons.cueporch"
 EXPECTED_ARCH="arm64"
 
